@@ -1,12 +1,12 @@
-# KhetPulse
+# FarmRead
 
 Free public site: drop a pin on any farm in India and see its last three crop years
 from Sentinel-2, season by season, plus a what-to-grow ranking for that climate.
-Live at **https://khet.discomp.cloud** (after deploy).
+Live at **https://farmread.discomp.cloud** (after deploy).
 
 ```
-browser ──> Cloudflare Worker (khet.discomp.cloud)          ──> Cloud Run (us-central1)
-            static page, edge cache, rate limits, daily caps      khetpulse/api: satellite reads,
+browser ──> Cloudflare Worker (farmread.discomp.cloud)          ──> Cloud Run (us-central1)
+            static page, edge cache, rate limits, daily caps      farmread/api: satellite reads,
             worker/                                               seasons, crop ranking
 ```
 
@@ -34,7 +34,7 @@ browser ──> Cloudflare Worker (khet.discomp.cloud)          ──> Cloud Ru
 
 ```
 git clone https://github.com/HarshilShukla05/rural-company && cd rural-company
-bash khetpulse/deploy/deploy.sh YOUR_GCP_PROJECT_ID
+bash farmread/deploy/deploy.sh YOUR_GCP_PROJECT_ID
 ```
 
 It asks for a Cloudflare API token ("Edit Cloudflare Workers" template, zone discomp.cloud).
@@ -43,8 +43,8 @@ The token is read without echo and not saved. Only the `khet` host on discomp.cl
 ## Local run
 
 ```
-cd khetpulse/api && KP_ORIGIN_KEY=dev uvicorn app:app --port 8088
-cd khetpulse/worker && printf 'ORIGIN_URL=http://127.0.0.1:8088\nORIGIN_KEY=dev\n' > .dev.vars && npx wrangler dev
+cd farmread/api && KP_ORIGIN_KEY=dev uvicorn app:app --port 8088
+cd farmread/worker && printf 'ORIGIN_URL=http://127.0.0.1:8088\nORIGIN_KEY=dev\n' > .dev.vars && npx wrangler dev
 ```
 
 ## Limits (shown on the site too)

@@ -1,4 +1,4 @@
-"""KhetPulse API (Cloud Run). Streams a field's satellite crop history as NDJSON.
+"""FarmRead API (Cloud Run). Streams a field's satellite crop history as NDJSON.
 
 Abuse limits here are the second line; the Cloudflare Worker in front is the
 first (per-IP rate limits, daily caps, edge cache). This service also:
@@ -55,7 +55,7 @@ def resolve_text(where: str):
                         raise HTTPException(400, "That link does not lead to Google Maps")
                     return super().redirect_request(req, fp, code, msg, hdrs, newurl)
             op = urllib.request.build_opener(NoOff)
-            with op.open(urllib.request.Request(w, headers={"User-Agent": "khetpulse/1.0"}), timeout=8) as r:
+            with op.open(urllib.request.Request(w, headers={"User-Agent": "farmread/1.0"}), timeout=8) as r:
                 w = r.geturl()
         try:
             return L.from_maps_url(w)
@@ -87,7 +87,7 @@ def field_from(body: dict):
         raise HTTPException(400, "give lat/lon, polygon or where")
     for la, lo in pts:
         if not (math.isfinite(la) and math.isfinite(lo)) or not in_india(la, lo):
-            raise HTTPException(400, "KhetPulse covers India only for now")
+            raise HTTPException(400, "FarmRead covers India only for now")
     if len(pts) == 1:
         la, lo = round(pts[0][0], 5), round(pts[0][1], 5)
         g = pin_circle(la, lo, r)
@@ -139,8 +139,8 @@ def line(o):
     return (json.dumps(o, separators=(",", ":")) + "\n").encode()
 
 
-@app.get("/healthz")
-def healthz():
+@app.get("/health")  # not /healthz: Cloud Run reserves paths ending in z
+def health():
     return {"ok": True, "today": _day, "cached": len(_cache)}
 
 
@@ -151,7 +151,7 @@ async def resolve(req: Request):
     pts = resolve_text(str(body.get("where", "")))
     la, lo = pts[0] if len(pts) < 3 else (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
     if not in_india(la, lo):
-        raise HTTPException(400, "KhetPulse covers India only for now")
+        raise HTTPException(400, "FarmRead covers India only for now")
     return {"lat": round(la, 6), "lon": round(lo, 6), "corners": pts if len(pts) >= 3 else None}
 
 
@@ -159,7 +159,7 @@ async def resolve(req: Request):
 def rank(req: Request, lat: float, lon: float, soil: str = "loam", ph: float | None = None):
     check_key(req)
     if not in_india(lat, lon):
-        raise HTTPException(400, "KhetPulse covers India only for now")
+        raise HTTPException(400, "FarmRead covers India only for now")
     if soil not in engine.SOILS or (ph is not None and not 4 <= ph <= 10):
         raise HTTPException(400, "bad soil or pH")
     return engine.rank(lat, lon, soil, ph)
@@ -181,7 +181,7 @@ async def analyze(req: Request):
             yield line({"t": "cached"})
             for e in hit:
                 yield line(e)
-        return StreamingResponse(replay(), media_type="application/x-ndjson", headers={"x-khet-cache": "hit"})
+        return StreamingResponse(replay(), media_type="application/x-ndjson", headers={"x-farmread-cache": "hit"})
     if not _sem.acquire(blocking=False):
         return JSONResponse({"error": "busy", "message": "Lots of farms being scanned right now. Try again in a minute."}, 503)
     if not take_daily():
@@ -227,4 +227,4 @@ async def analyze(req: Request):
             _sem.release()
             if ok:
                 cache_put(key, events)
-    return StreamingResponse(run(), media_type="application/x-ndjson", headers={"x-khet-cache": "miss"})
+    return StreamingResponse(run(), media_type="application/x-ndjson", headers={"x-farmread-cache": "miss"})

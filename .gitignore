@@ -2,9 +2,9 @@ __pycache__/
 *.npz
 out/
 data/
-# KhetPulse: ship the prebuilt climate grid, keep local secrets and deps out
-!khetpulse/data/
-!khetpulse/data/climate_grid.npz
+# FarmRead: ship the prebuilt climate grid, keep local secrets and deps out
+!farmread/data/
+!farmread/data/climate_grid.npz
 node_modules/
 .dev.vars
 .wrangler/

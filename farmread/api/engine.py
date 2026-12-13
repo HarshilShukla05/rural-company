@@ -1,4 +1,4 @@
-"""KhetPulse engine: field crop history + what-to-grow, built for a public API.
+"""FarmRead engine: field crop history + what-to-grow, built for a public API.
 
 Same science as fieldsat.py / suitability.py, tuned for speed:
   * one bucket listing per scene (not two), cached per tile and per scene
@@ -246,7 +246,7 @@ def grid():
     global _grid
     if _grid is None:
         import pandas as pd
-        z = np.load(os.path.join(ROOT, "khetpulse", "data", "climate_grid.npz"), allow_pickle=False)
+        z = np.load(os.path.join(ROOT, "farmread", "data", "climate_grid.npz"), allow_pickle=False)
         _grid = dict(z=z, crops=pd.read_csv(os.path.join(ROOT, "crops.csv")),
                      fields=list(z["fields"]), lats=z["lats"], lons=z["lons"])
     return _grid

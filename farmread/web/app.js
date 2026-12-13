@@ -1,4 +1,4 @@
-/* KhetPulse front end. No framework, no tracking. */
+/* FarmRead front end. No framework, no tracking. */
 (() => {
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -34,7 +34,7 @@ const pinIcon = L.divIcon({ className: "", html: '<div class="pinmark"></div>', 
 let marker = null, ring = null, poly = null;
 
 function setPin(lat, lon, { fly = true } = {}) {
-  if (!inIndia(lat, lon)) { toast("KhetPulse covers India only for now."); return; }
+  if (!inIndia(lat, lon)) { toast("FarmRead covers India only for now."); return; }
   state.pin = { lat: +lat.toFixed(5), lon: +lon.toFixed(5) }; state.polygon = null;
   if (poly) { poly.remove(); poly = null; }
   if (!marker) {
@@ -51,7 +51,7 @@ function setPin(lat, lon, { fly = true } = {}) {
 }
 
 function setPolygon(pts) {
-  if (pts.some(([a, b]) => !inIndia(a, b))) { toast("KhetPulse covers India only for now."); return; }
+  if (pts.some(([a, b]) => !inIndia(a, b))) { toast("FarmRead covers India only for now."); return; }
   state.polygon = pts; state.pin = null;
   [marker, ring, poly].forEach((l) => l && l.remove()); marker = ring = null;
   poly = L.polygon(pts, { color: "#b6ff3b", weight: 2, fillOpacity: 0.12 }).addTo(map);
@@ -192,7 +192,7 @@ async function runScan() {
   try {
     const r = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) { let m = "Scan failed. Try again in a minute."; try { const j = await r.json(); m = j.message || j.detail || m; } catch {} throw new Error(m); }
-    res.cached = (r.headers.get("x-khet-cache") || "") !== "miss";
+    res.cached = (r.headers.get("x-farmread-cache") || "") !== "miss";
     const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
     for (;;) {
       const { value, done } = await reader.read();
@@ -348,7 +348,7 @@ function drawCard(res, farmed, seen) {
   ctx.fillStyle = "#e9f5ec"; ctx.font = "800 44px system-ui";
   wrapText(ctx, top ? cap(top.rotation) : "Needs a closer look", 80, 1140, W - 160, 52);
   if (top) { ctx.fillStyle = "#ffc83d"; ctx.font = "800 44px system-ui"; ctx.fillText(`about ${rsK(top.expected_net_rs_acre)} per acre a year`, 80, 1250); }
-  ctx.fillStyle = "#b6ff3b"; ctx.font = "800 34px system-ui"; ctx.fillText("Scan yours free → khet.discomp.cloud", 80, 1310);
+  ctx.fillStyle = "#b6ff3b"; ctx.font = "800 34px system-ui"; ctx.fillText("Scan yours free → farmread.discomp.cloud", 80, 1310);
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }

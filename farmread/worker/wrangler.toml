@@ -1,12 +1,12 @@
-# KhetPulse edge: static site + API gateway in front of the Cloud Run analysis service.
-name = "khetpulse"
+# FarmRead edge: static site + API gateway in front of the Cloud Run analysis service.
+name = "farmread"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
 workers_dev = true
 
 # The public address. Cloudflare creates the DNS record for this one host only;
 # no other record on discomp.cloud is touched.
-routes = [{ pattern = "khet.discomp.cloud", custom_domain = true }]
+routes = [{ pattern = "farmread.discomp.cloud", custom_domain = true }]
 
 [assets]
 directory = "../web"

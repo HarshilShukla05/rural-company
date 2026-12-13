@@ -1,6 +1,6 @@
 # rural-company
 
-Two parts: `farm-satellite`, the command-line tools below, and [KhetPulse](khetpulse/README.md), the free public site built on them.
+Two parts: `farm-satellite`, the command-line tools below, and [FarmRead](farmread/README.md), the free public site built on them.
 
 Crop history for any field in India from free Sentinel-2 satellite data. No account, no key, no field hardware.
 
@@ -49,6 +49,6 @@ python3 -m pip install numpy pandas matplotlib rasterio shapely pyproj mgrs
 
 Soil pH and clay come from the SoilGrids map (or a soil test). Yields, prices and costs in `crops.csv` are typical figures for irrigated central Uttar Pradesh; replace them with local ones.
 
-## KhetPulse: the public site
+## FarmRead: the public site
 
-A free web version of this tool for any field in India lives in [`khetpulse/`](khetpulse/README.md).
+A free web version of this tool for any field in India lives in [`farmread/`](farmread/README.md).

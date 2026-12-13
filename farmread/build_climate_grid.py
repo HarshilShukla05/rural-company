@@ -7,7 +7,7 @@ climate parts of the suitability score (the same maths as suitability.py).
 The API then ranks crops for any pin with one array lookup, instead of
 reading ~20 GB of ERA5 per request.
 
-  python3 khetpulse/build_climate_grid.py --start 2014 --end 2021 --out khetpulse/data/climate_grid.npz
+  python3 farmread/build_climate_grid.py --start 2014 --end 2021 --out farmread/data/climate_grid.npz
 """
 import argparse, os, sys, time, concurrent.futures as cf
 import numpy as np, pandas as pd

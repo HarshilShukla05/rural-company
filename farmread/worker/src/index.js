@@ -1,4 +1,4 @@
-// KhetPulse gateway. Order of defences for a scan:
+// FarmRead gateway. Order of defences for a scan:
 //   1. body size + shape checks          (cheap, here)
 //   2. edge cache of finished scans      (repeat pins cost nothing)
 //   3. per-IP burst limit                (Workers Rate Limiting binding)
@@ -6,7 +6,7 @@
 //   5. origin key, India-only, area cap, concurrency cap, deadline (Cloud Run)
 import { DurableObject } from "cloudflare:workers";
 
-const CACHE_HOST = "https://khet-cache.internal";
+const CACHE_HOST = "https://farmread-cache.internal";
 const SCAN_TTL = 3 * 86400;
 const SOILS = new Set(["sandy", "loam", "clay_loam", "clay"]);
 const inIndia = (lat, lon) => lat >= 6 && lat <= 37.5 && lon >= 68 && lon <= 97.5;
@@ -64,14 +64,14 @@ async function handleAnalyze(req, env, ctx) {
   try { body = JSON.parse(raw); } catch { return json({ error: "bad_json" }, 400); }
   const n = normalise(body);
   if (!n) return json({ error: "bad_request", message: "Drop a pin on the map first." }, 400);
-  if (n === "outside") return json({ error: "outside", message: "KhetPulse covers India only for now." }, 400);
+  if (n === "outside") return json({ error: "outside", message: "FarmRead covers India only for now." }, 400);
 
   const cache = caches.default;
   const key = await scanKey(n);
   const hit = await cache.match(key);
   if (hit) {
     const h = new Headers(hit.headers);
-    h.set("x-khet-cache", "edge");
+    h.set("x-farmread-cache", "edge");
     return new Response(hit.body, { status: 200, headers: h });
   }
 
@@ -111,7 +111,7 @@ async function handleAnalyze(req, env, ctx) {
     }
   }).catch(() => {}));
   return new Response(pass.readable, {
-    headers: { "content-type": "application/x-ndjson", "cache-control": "no-store", "x-khet-cache": "miss" },
+    headers: { "content-type": "application/x-ndjson", "cache-control": "no-store", "x-farmread-cache": "miss" },
   });
 }
 

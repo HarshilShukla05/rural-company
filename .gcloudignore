@@ -5,9 +5,9 @@
 !location.py
 !suitability.py
 !crops.csv
-!khetpulse/
-!khetpulse/api/
-!khetpulse/api/*.py
-!khetpulse/api/requirements.txt
-!khetpulse/data/
-!khetpulse/data/climate_grid.npz
+!farmread/
+!farmread/api/
+!farmread/api/*.py
+!farmread/api/requirements.txt
+!farmread/data/
+!farmread/data/climate_grid.npz
