@@ -6,3 +6,4 @@ shapely
 pyproj
 mgrs
 pillow
+numcodecs

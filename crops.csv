@@ -1,0 +1,18 @@
+crop,season,sow_mmdd,days,kc_ini,kc_mid,kc_end,t_min_opt,t_max_opt,t_kill_high,waterlog,ph_min,ph_max,clay_min,clay_max,yield_q_acre,price_rs_q,price_basis,market_risk,byproduct_rs_acre,cost_rs_acre,extra_water_mm,note
+paddy,kharif,07-05,125,1.05,1.2,0.9,22,33,40,tolerant,5.0,8.0,15,60,20.0,2441,MSP 2026-27 (procured in UP),low,2000,25000,550,puddling and seepage under standing water
+maize,kharif,06-25,95,0.3,1.2,0.6,20,32,38,sensitive,5.5,8.0,10,40,16.0,2410,MSP 2026-27 (market often lower),medium,2000,16000,0,
+bajra,kharif,07-01,85,0.3,1.0,0.3,22,35,42,moderate,5.5,8.5,5,35,9.0,2900,MSP 2026-27 (market often lower),medium,3000,10000,0,
+arhar (early),kharif,06-20,140,0.4,1.15,0.35,20,33,40,very sensitive,6.0,8.0,10,35,7.0,8450,MSP 2026-27,medium,1500,15000,0,early variety so wheat can follow
+urad,kharif,07-05,75,0.4,1.05,0.35,22,33,40,sensitive,6.0,8.0,10,40,3.5,8200,MSP 2026-27,medium,0,11000,0,yellow mosaic virus risk
+moong,kharif,07-05,70,0.4,1.05,0.35,22,33,40,sensitive,6.0,8.0,10,35,3.5,8780,MSP 2026-27,medium,0,11000,0,
+sesame,kharif,07-05,85,0.35,1.1,0.25,22,33,40,very sensitive,5.5,8.0,5,30,2.5,10346,MSP 2026-27,medium,0,9000,0,
+groundnut,kharif,06-25,110,0.4,1.15,0.6,22,33,40,sensitive,6.0,7.8,3,20,8.0,7517,MSP 2026-27,medium,2000,22000,0,needs light sandy soil
+wheat,rabi,11-15,135,0.4,1.15,0.3,10,25,34,moderate,5.5,8.5,10,40,18.0,2610,MSP 2027-28 (procured in UP),low,8000,20000,0,
+mustard,rabi,10-20,125,0.35,1.1,0.35,8,25,32,sensitive,6.0,8.5,10,40,7.5,6613,MSP 2027-28,medium,0,12000,0,frost and aphid risk
+gram,rabi,10-30,130,0.4,1.0,0.35,10,27,32,sensitive,6.0,8.5,10,35,7.5,5958,MSP 2027-28,medium,0,13000,0,wilt risk; little water
+lentil,rabi,11-01,125,0.4,1.1,0.3,10,25,32,sensitive,6.0,8.2,10,40,5.5,7390,MSP 2027-28,medium,0,11000,0,
+barley,rabi,11-10,125,0.3,1.15,0.25,8,25,33,moderate,6.0,9.0,10,40,14.0,2286,MSP 2027-28,medium,5000,13000,0,tolerates salty or alkaline soil
+potato,rabi,10-20,100,0.5,1.15,0.75,12,24,30,sensitive,5.0,7.5,5,30,100.0,1000,no MSP; mandi price swings 500 to 1800,high,0,65000,0,cold store and market needed
+moong (zaid),zaid,04-05,65,0.4,1.05,0.35,22,35,42,sensitive,6.0,8.0,10,35,3.5,8780,MSP 2026-27,medium,0,12000,0,fits after wheat; adds nitrogen
+fodder sorghum (zaid),zaid,04-01,60,0.3,1.0,1.0,22,36,43,moderate,5.5,8.5,5,45,110.0,220,green fodder sold locally,high,0,9000,0,only if sold to dairies or fed
+muskmelon (zaid),zaid,03-01,80,0.5,1.0,0.75,20,34,40,sensitive,6.0,7.8,5,30,80.0,1000,no MSP; perishable,high,0,40000,0,needs a buyer lined up; fits only after mustard

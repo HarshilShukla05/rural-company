@@ -38,3 +38,11 @@ Google Cloud's public copy of Sentinel-2 Level-2A (surface reflectance), bucket 
 ```
 python3 -m pip install numpy pandas matplotlib rasterio shapely pyproj mgrs
 ```
+
+## What to grow (first version)
+
+1. `climate.py --where "<pin>" --out climate.csv`: 10 years of daily rain and temperature from ERA5 (Google's public ARCO copy, ends 2021).
+2. `cropid.py --where "<pin>" --out cropid.csv`: satellite clues to which crop grew (standing water for paddy, yellow flowers for mustard).
+3. `suitability.py --climate climate.csv --lat <lat> --ph <pH> --clay <clay %> --out ranking/`: scores every crop in `crops.csv` for temperature, heat, wet spells, soil and borewell water, then ranks yearly rotations by expected money per acre.
+
+Soil pH and clay come from the SoilGrids map (or a soil test). Yields, prices and costs in `crops.csv` are typical figures for irrigated central Uttar Pradesh; replace them with local ones.
