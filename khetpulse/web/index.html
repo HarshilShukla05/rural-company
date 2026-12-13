@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KhetPulse · Your khet, seen from space</title>
+<meta name="description" content="Drop a pin on any farm in India. See three years of its crop seasons from satellite pictures, and what could grow there. Free.">
+<meta property="og:title" content="KhetPulse · Your khet, seen from space">
+<meta property="og:description" content="Drop a pin on any farm in India. Watch a satellite read its last 3 years, season by season. Free, no sign-up.">
+<meta property="og:image" content="https://khet.discomp.cloud/og.png">
+<meta property="og:url" content="https://khet.discomp.cloud/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07120c">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" aria-label="KhetPulse home">
+    <svg viewBox="0 0 64 24" class="pulse" aria-hidden="true"><polyline points="0,14 14,14 19,4 25,22 31,9 35,14 64,14"/></svg>
+    <span>Khet<b>Pulse</b></span>
+  </a>
+  <nav><a href="#limits">What it can't tell</a><a href="https://github.com/HarshilShukla05/rural-company" target="_blank" rel="noopener">Code</a></nav>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Drop a pin on any khet in India.<br><span class="glow">Watch space read its last 3 years.</span></h1>
+    <p class="sub">Every 5 days a satellite photographs every field in India. KhetPulse reads those pictures for your field, season by season, then tells you what could grow there and what it may earn. Free. No sign-up.</p>
+  </section>
+
+  <section class="stage">
+    <div class="mapwrap">
+      <div id="map" aria-label="Map. Click or tap a field to drop a pin."></div>
+      <div class="radar" id="radar" hidden><div class="sweep"></div></div>
+      <div class="maphint" id="maphint">Tap a field to drop your pin</div>
+    </div>
+
+    <aside class="controls">
+      <form id="where" autocomplete="off">
+        <label for="q">Coordinates or a Google Maps link</label>
+        <div class="row">
+          <input id="q" name="q" placeholder="25.4400, 81.8400  or  maps.app.goo.gl/…" maxlength="300">
+          <button type="submit" class="ghost">Go</button>
+        </div>
+      </form>
+      <div class="row wrap">
+        <button id="locate" class="ghost">📍 Use my location</button>
+      </div>
+      <div class="demos" id="demos"><span>Try one:</span></div>
+
+      <div class="opts">
+        <label>Field size
+          <select id="radius">
+            <option value="25">Small (about half an acre)</option>
+            <option value="35" selected>Medium (about 1 acre)</option>
+            <option value="55">Large (about 2.4 acres)</option>
+            <option value="80">Very large (about 5 acres)</option>
+          </select>
+        </label>
+        <label>Soil
+          <select id="soil">
+            <option value="loam" selected>Loam (normal, not sure)</option>
+            <option value="sandy">Sandy / light</option>
+            <option value="clay_loam">Clay loam / heavy</option>
+            <option value="clay">Black soil / clay</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="pinbox" id="pinbox">No pin yet.</div>
+      <button id="scan" class="go" disabled>Scan my khet</button>
+      <p class="fine">Scans take about a minute. Each person gets a few free scans a day. Shared links show the pin's location, so share only fields you're happy to show.</p>
+    </aside>
+  </section>
+
+  <section class="live" id="live" hidden>
+    <div class="counters">
+      <div><b id="cPass">0</b><span>satellite passes read</span></div>
+      <div><b id="cClear">0</b><span>clear looks</span></div>
+      <div><b id="cCloud">0</b><span>clouds dodged</span></div>
+      <div><b id="cGreen">–</b><span>greenest so far</span></div>
+    </div>
+    <div class="chartwrap">
+      <canvas id="chart" height="300"></canvas>
+      <div class="ticker" id="ticker">Warming up the satellite…</div>
+    </div>
+    <div class="bar"><i id="prog"></i></div>
+  </section>
+
+  <section class="results" id="results" hidden>
+    <h2 id="headline"></h2>
+    <div class="stats" id="stats"></div>
+
+    <h3>Season by season</h3>
+    <div class="seasons" id="seasons"></div>
+    <ul class="clues" id="clues"></ul>
+
+    <h3>What could grow here</h3>
+    <p class="muted" id="climateLine"></p>
+    <div class="rotations" id="rotations"></div>
+    <details class="crops"><summary>Every crop, scored</summary><div id="crops"></div></details>
+
+    <h3>Your Khet Wrapped</h3>
+    <div class="wrapped">
+      <canvas id="card" width="1080" height="1350"></canvas>
+      <div class="share">
+        <button id="dl" class="go">Download card</button>
+        <button id="shareNative" class="ghost" hidden>Share…</button>
+        <a id="shareX" class="ghost btn" target="_blank" rel="noopener">Post on X</a>
+        <a id="shareWa" class="ghost btn" target="_blank" rel="noopener">WhatsApp</a>
+        <button id="copy" class="ghost">Copy link</button>
+        <p class="fine">The link and card show the pin's location.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="limits" id="limits">
+    <h2>What KhetPulse can and can't tell you</h2>
+    <ul>
+      <li><b>It sees greenness, not crop names.</b> It reads how green the field was on each clear day (NDVI from Sentinel-2). Timing gives clues, like wheat staying green into March, but it can't name the crop for sure.</li>
+      <li><b>Clouds hide the monsoon.</b> July to September is often cloudy, so kharif has fewer clear looks than rabi.</li>
+      <li><b>Small fields mix with neighbours.</b> Each picture square is 20 m. On a field under half an acre, the edges include the next field, the road or trees.</li>
+      <li><b>Soil is a guess you choose.</b> Pick your soil above. A Soil Health Card test makes the advice much better.</li>
+      <li><b>Money is typical, not yours.</b> Earnings use average yields, MSP or typical mandi prices, and typical costs. Your own yields, prices and water decide the real answer.</li>
+      <li><b>Climate is 2014 to 2021.</b> Rain and heat come from the ERA5 weather record on a 25 km grid. Crop scores are tuned best for the north Indian plains; treat the south and the desert as rough.</li>
+      <li><b>Water matters most.</b> It assumes you can irrigate when the crop needs it (borewell, canal). Without that, trust the rain-fed crops only.</li>
+    </ul>
+    <p class="fine">Pins are used only to run your scan. Finished scans are cached for a few days so repeat views are instant. No accounts, no tracking cookies.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Satellite: Copernicus Sentinel-2 (ESA), read from Google Cloud public data. Climate: ECMWF ERA5. Map: Esri, Maxar, Earthstar Geographics and the GIS user community.</p>
+  <p>Built by <a href="https://harshil.discomp.cloud" target="_blank" rel="noopener">Harshil</a> · <a href="https://github.com/HarshilShukla05/rural-company" target="_blank" rel="noopener">open source</a></p>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/vendor/leaflet.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

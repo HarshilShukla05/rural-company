@@ -1,0 +1,43 @@
+# KhetPulse edge: static site + API gateway in front of the Cloud Run analysis service.
+name = "khetpulse"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# The public address. Cloudflare creates the DNS record for this one host only;
+# no other record on discomp.cloud is touched.
+routes = [{ pattern = "khet.discomp.cloud", custom_domain = true }]
+
+[assets]
+directory = "../web"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+not_found_handling = "single-page-application"
+
+# Per-IP burst limits, enforced at the edge (Workers Rate Limiting binding).
+[[ratelimits]]
+name = "SCAN_LIMIT"          # fresh satellite scans
+namespace_id = "41001"
+simple = { limit = 3, period = 60 }
+
+[[ratelimits]]
+name = "API_LIMIT"           # everything else under /api
+namespace_id = "41002"
+simple = { limit = 40, period = 60 }
+
+# Daily caps (per IP and for the whole site), kept in one Durable Object.
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]
+
+[vars]
+DAILY_PER_IP = "10"
+DAILY_GLOBAL = "150"
+
+# Secrets (set with `wrangler secret put`, never committed):
+#   ORIGIN_URL  the Cloud Run service URL
+#   ORIGIN_KEY  shared key the Cloud Run service checks

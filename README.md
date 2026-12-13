@@ -46,3 +46,7 @@ python3 -m pip install numpy pandas matplotlib rasterio shapely pyproj mgrs
 3. `suitability.py --climate climate.csv --lat <lat> --ph <pH> --clay <clay %> --out ranking/`: scores every crop in `crops.csv` for temperature, heat, wet spells, soil and borewell water, then ranks yearly rotations by expected money per acre.
 
 Soil pH and clay come from the SoilGrids map (or a soil test). Yields, prices and costs in `crops.csv` are typical figures for irrigated central Uttar Pradesh; replace them with local ones.
+
+## KhetPulse: the public site
+
+A free web version of this tool for any field in India lives in [`khetpulse/`](khetpulse/README.md).

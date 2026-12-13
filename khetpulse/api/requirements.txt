@@ -1,0 +1,8 @@
+numpy==2.5.3
+pandas==3.0.5
+rasterio==1.5.2
+shapely==2.2.0
+pyproj==3.8.0
+mgrs==1.7.1
+fastapi==0.168.0
+uvicorn==0.54.0

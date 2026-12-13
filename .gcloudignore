@@ -1,0 +1,13 @@
+# Upload only what the Docker build needs.
+*
+!Dockerfile
+!fieldsat.py
+!location.py
+!suitability.py
+!crops.csv
+!khetpulse/
+!khetpulse/api/
+!khetpulse/api/*.py
+!khetpulse/api/requirements.txt
+!khetpulse/data/
+!khetpulse/data/climate_grid.npz
