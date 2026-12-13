@@ -1,4 +1,6 @@
-# farm-satellite
+# rural-company
+
+Two parts: `farm-satellite`, the command-line tools below, and [KhetPulse](khetpulse/README.md), the free public site built on them.
 
 Crop history for any field in India from free Sentinel-2 satellite data. No account, no key, no field hardware.
 
