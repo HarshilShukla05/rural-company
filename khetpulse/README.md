@@ -24,10 +24,10 @@ browser ──> Cloudflare Worker (khet.discomp.cloud)          ──> Cloud Ru
 ## Abuse limits
 
 1. Edge: max 3 fresh scans a minute per IP, 40 other API calls a minute per IP.
-2. Edge: max 10 fresh scans a day per IP and 150 a day for the whole site (Durable Object; IPs are stored hashed and wiped daily).
+2. Edge: max 10 fresh scans a day per IP and 100 a day for the whole site (set DAILY_CAP when deploying to change it) (Durable Object; IPs are stored hashed and wiped daily).
 3. Edge: repeat pins (rounded to ~10 m) are served from cache and count against nothing.
 4. Edge + API: India only, field up to 25 ha, pin radius 15-150 m, request body under 4 KB.
-5. API: refuses requests without the Worker's key; 2 scans at a time per instance, max 2 instances; 150 s per scan; its own daily cap.
+5. API: refuses requests without the Worker's key; 2 scans at a time per instance, max 2 instances of 1 vCPU; 170 s per scan; its own daily cap.
 6. API: only Google Maps links are expanded; redirects are checked to stay on Google.
 
 ## Deploy (Google Cloud Shell)

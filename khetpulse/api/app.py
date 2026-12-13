@@ -14,7 +14,7 @@ import engine
 
 ORIGIN_KEY = os.environ.get("KP_ORIGIN_KEY", "")
 MAX_CONC = int(os.environ.get("KP_MAX_CONCURRENT", "2"))
-DAILY_CAP = int(os.environ.get("KP_DAILY_CAP", "150"))
+DAILY_CAP = int(os.environ.get("KP_DAILY_CAP", "100"))
 DEADLINE = int(os.environ.get("KP_DEADLINE_S", "150"))
 MAX_HA = 25.0
 

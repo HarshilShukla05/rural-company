@@ -36,7 +36,7 @@ new_sqlite_classes = ["Quota"]
 
 [vars]
 DAILY_PER_IP = "10"
-DAILY_GLOBAL = "150"
+DAILY_GLOBAL = "100"
 
 # Secrets (set with `wrangler secret put`, never committed):
 #   ORIGIN_URL  the Cloud Run service URL
