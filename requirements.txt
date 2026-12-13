@@ -1,0 +1,8 @@
+numpy
+pandas
+matplotlib
+rasterio
+shapely
+pyproj
+mgrs
+pillow
