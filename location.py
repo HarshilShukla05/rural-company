@@ -50,22 +50,47 @@ def parse_points(text):
     return pts
 
 
+MAPS_HOST = re.compile(r"^(?:(?:www|maps)\.)?google\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$", re.I)
+SHORT_HOSTS = {"maps.app.goo.gl", "goo.gl"}
+
+
+def is_maps_host(host):
+    """Google Maps lives on google.com and every country domain (google.fr, google.com.br, google.co.ke...)."""
+    host = (host or "").lower().rstrip(".")
+    return host in SHORT_HOSTS or bool(MAPS_HOST.match(host))
+
+
 def from_maps_url(url):
-    """Coordinates from a Google Maps URL. Prefers the dropped pin / place over the view centre."""
+    """Coordinates from a Google Maps URL. Prefers the dropped pin / place over the view centre.
+
+    Handles place and pin links (!3d..!4d..), ?q= / ?query= / ?ll= / ?destination= (also "loc:"),
+    /place/<coordinates> in decimal or degrees-minutes-seconds, /search/, /dir/ and the @ view centre,
+    on any Google country domain. EU consent pages keep the real link in ?continue=.
+    """
     if re.match(r"https?://(maps\.app\.goo\.gl|goo\.gl/maps)/", url):
         req = urllib.request.Request(url, method="GET", headers={"User-Agent": "fieldsat/1.0"})
         with urllib.request.urlopen(req, timeout=30) as r:
             url = r.geturl()
-    u = urllib.parse.unquote(url)
+    p = urllib.parse.urlparse(url)
+    if (p.hostname or "").startswith("consent.google."):
+        cont = urllib.parse.parse_qs(p.query).get("continue")
+        if cont:
+            url = cont[0]
+    u = urllib.parse.unquote_plus(urllib.parse.unquote(url))
     m = re.findall(rf"!3d({NUM})!4d({NUM})", u)  # place / pin marker
     if m:
         return [(float(m[-1][0]), float(m[-1][1]))]
-    m = re.search(rf"[?&](?:q|query|ll|center|destination)=({NUM}),\s*({NUM})", u)
+    m = re.search(rf"[?&](?:q|query|ll|center|destination|daddr)=(?:loc:)?\s*({NUM})\s*[,+ ]\s*({NUM})", u)
     if m:
         return [(float(m.group(1)), float(m.group(2)))]
-    m = re.search(rf"/place/({NUM}),\s*({NUM})", u) or re.search(rf"/search/({NUM}),\s*\+?({NUM})", u)
+    m = re.search(rf"/(?:place|search|dir)/(?:[^/@]*/)*?\+?({NUM}),\s*\+?({NUM})(?:[/@?]|$)", u)
     if m:
         return [(float(m.group(1)), float(m.group(2)))]
+    m = re.search(r"/(?:place|search)/([^/@?]+)", u)   # 25°26'24.0"N 81°50'24.0"E or 25.44° N, 81.84° E
+    if m:
+        pts = parse_points(m.group(1))
+        if len(pts) == 1 and re.search(r"[°NSEW]", m.group(1)):
+            return pts
     m = re.search(rf"@({NUM}),({NUM})", u)  # map view centre (last resort)
     if m:
         return [(float(m.group(1)), float(m.group(2)))]

@@ -51,4 +51,4 @@ Soil pH and clay come from the SoilGrids map (or a soil test). Yields, prices an
 
 ## FarmRead: the public site
 
-A free web version of this tool for any field in India lives in [`farmread/`](farmread/README.md).
+A free web version of this tool for any field on Earth (history since 2019, seasons read from each field) lives in [`farmread/`](farmread/README.md).

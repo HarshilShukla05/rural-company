@@ -3,7 +3,8 @@
 Abuse limits here are the second line; the Cloudflare Worker in front is the
 first (per-IP rate limits, daily caps, edge cache). This service also:
   * refuses requests without the shared origin key (so the Worker can't be skipped)
-  * accepts only points in India, fields up to 25 ha, pins with radius 15-150 m
+  * accepts points anywhere Sentinel-2 photographs land (56°S to 84°N), fields up to 25 ha,
+    pins with radius 15-150 m; crop plans and earnings only for India
   * runs at most KP_MAX_CONCURRENT scans per instance, KP_DAILY_CAP fresh scans a day
   * caches finished scans, and stops any scan at KP_DEADLINE_S seconds
 """
@@ -11,6 +12,8 @@ import collections, hashlib, json, math, os, re, threading, time, urllib.parse, 
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import StreamingResponse, JSONResponse
 import engine
+import seasons as S
+from location import is_maps_host
 
 ORIGIN_KEY = os.environ.get("KP_ORIGIN_KEY", "")
 MAX_CONC = int(os.environ.get("KP_MAX_CONCURRENT", "2"))
@@ -26,7 +29,6 @@ _cache = collections.OrderedDict()   # key -> (expires, [events])
 _clock = threading.Lock()
 CACHE_TTL, CACHE_MAX = 3 * 86400, 800
 NUM = r"-?\d+(?:\.\d+)?"
-MAPS_HOSTS = {"maps.app.goo.gl", "goo.gl", "www.google.com", "google.com", "maps.google.com", "www.google.co.in", "google.co.in"}
 
 
 def check_key(req: Request):
@@ -34,9 +36,16 @@ def check_key(req: Request):
         raise HTTPException(403, "forbidden")
 
 
-def in_india(lat, lon):
-    a, b, c, d = engine.INDIA
-    return a <= lat <= b and c <= lon <= d
+def check_point(lat, lon):
+    if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+        raise HTTPException(400, "That isn't a place on Earth. Try: 41.95, -93.40")
+    if not -56 <= lat <= 84:
+        raise HTTPException(400, "Sentinel-2 doesn't photograph land this far north or south.")
+
+
+class _Landed(Exception):
+    def __init__(self, url):
+        self.url = url
 
 
 def resolve_text(where: str):
@@ -45,25 +54,34 @@ def resolve_text(where: str):
     w = where.strip()[:400]
     if w.startswith("http"):
         host = urllib.parse.urlparse(w).hostname or ""
-        if host not in MAPS_HOSTS:
+        if not is_maps_host(host):
             raise HTTPException(400, "Only Google Maps links are supported")
         if host in ("maps.app.goo.gl", "goo.gl"):
             class NoOff(urllib.request.HTTPRedirectHandler):
                 def redirect_request(self, req, fp, code, msg, hdrs, newurl):
                     h = urllib.parse.urlparse(newurl).hostname or ""
-                    if not (h in MAPS_HOSTS or h.endswith(".google.com") or h.endswith(".google.co.in")):
+                    if not (is_maps_host(h) or h.startswith("consent.google.")):
                         raise HTTPException(400, "That link does not lead to Google Maps")
+                    if h.startswith("consent.google."):      # don't load the consent page; the link is inside it
+                        raise _Landed(newurl)
                     return super().redirect_request(req, fp, code, msg, hdrs, newurl)
             op = urllib.request.build_opener(NoOff)
-            with op.open(urllib.request.Request(w, headers={"User-Agent": "farmread/1.0"}), timeout=8) as r:
-                w = r.geturl()
+            try:
+                with op.open(urllib.request.Request(w, headers={"User-Agent": "farmread/1.0"}), timeout=8) as r:
+                    w = r.geturl()
+            except _Landed as e:
+                w = e.url
+            except HTTPException:
+                raise
+            except Exception:
+                raise HTTPException(400, "Couldn't open that short link. Paste the long Maps link or the coordinates.")
         try:
             return L.from_maps_url(w)
         except Exception:
             raise HTTPException(400, "No coordinates found in that Maps link")
     pts = L.parse_points(w)
     if not pts:
-        raise HTTPException(400, "Could not read a location. Try: 25.4400, 81.8400")
+        raise HTTPException(400, "Could not read a location. Try: 41.9500, -93.4000")
     return pts
 
 
@@ -86,8 +104,7 @@ def field_from(body: dict):
     else:
         raise HTTPException(400, "give lat/lon, polygon or where")
     for la, lo in pts:
-        if not (math.isfinite(la) and math.isfinite(lo)) or not in_india(la, lo):
-            raise HTTPException(400, "FarmRead covers India only for now")
+        check_point(la, lo)
     if len(pts) == 1:
         la, lo = round(pts[0][0], 5), round(pts[0][1], 5)
         g = pin_circle(la, lo, r)
@@ -150,16 +167,15 @@ async def resolve(req: Request):
     body = await req.json()
     pts = resolve_text(str(body.get("where", "")))
     la, lo = pts[0] if len(pts) < 3 else (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
-    if not in_india(la, lo):
-        raise HTTPException(400, "FarmRead covers India only for now")
+    check_point(la, lo)
     return {"lat": round(la, 6), "lon": round(lo, 6), "corners": pts if len(pts) >= 3 else None}
 
 
 @app.get("/rank")
 def rank(req: Request, lat: float, lon: float, soil: str = "loam", ph: float | None = None):
     check_key(req)
-    if not in_india(lat, lon):
-        raise HTTPException(400, "FarmRead covers India only for now")
+    if not engine.in_india(lat, lon):
+        raise HTTPException(400, "Crop plans cover India only for now")
     if soil not in engine.SOILS or (ph is not None and not 4 <= ph <= 10):
         raise HTTPException(400, "bad soil or pH")
     return engine.rank(lat, lon, soil, ph)
@@ -199,9 +215,12 @@ async def analyze(req: Request):
             deadline = time.time() + DEADLINE
             rows = []
             last = time.time()
+            partial = False
             for kind, v in engine.stream_passes(geom, deadline):
                 if kind == "meta":
                     yield emit({"t": "meta", **v})
+                elif kind == "partial":
+                    partial = True
                 else:
                     rows.append(v)
                     yield emit({"t": "pass", **{k: v.get(k) for k in ("date", "status", "ndvi", "cloud") if v.get(k) is not None}})
@@ -211,15 +230,25 @@ async def analyze(req: Request):
                 yield line({"t": "error", "message": "The satellite archive isn't answering right now. Try again in a few minutes.",
                             "detail": f"read_errors {errs}/{len(rows)}"})
                 return
-            sea = engine.seasons(rows)
-            yield emit({"t": "seasons", "seasons": sea, "clues": engine.crop_guess(sea, rows),
-                        "stats": engine.pulse_stats(rows, sea)})
-            yield emit({"t": "advice", **engine.rank(lat, lon, soil)})
+            wet = [r["water"] for r in rows if r.get("status") == "ok" and "water" in r]
+            if len(wet) >= 5 and sorted(wet)[len(wet) // 2] > 0.6:
+                raise engine.NotFarmland("water")
+            india = engine.in_india(lat, lon)
+            res = S.read(rows, lat, india)
+            clues = S.clues_india(res["seasons"]) if india else S.clues_global(res, lat)
+            yield emit({"t": "seasons", "scheme": res["scheme"], "kinds": res["kinds"], "seasons": res["seasons"],
+                        "cycles": res["cycles"], "clues": clues, "stats": engine.pulse_stats(rows, res["seasons"]),
+                        "partial": partial})
+            if india:
+                yield emit({"t": "advice", "available": True, **engine.rank(lat, lon, soil)})
+            else:
+                yield emit({"t": "advice", "available": False,
+                            "message": "Crop plans and earnings are tuned for India for now. The season history above works everywhere."})
             yield emit({"t": "done"})
-            ok = sum(r.get("status") == "ok" for r in rows) >= 5
+            ok = sum(r.get("status") == "ok" for r in rows) >= 5 and not partial
         except engine.NotFarmland as e:
             msg = ("That pin is on water. Drop it on a field." if str(e) == "water"
-                   else "No satellite pictures of farmland here. Drop the pin on a field in India.")
+                   else "No satellite pictures of land here. Drop the pin on a field.")
             yield line({"t": "error", "message": msg, "detail": "not_farmland"})
         except Exception as e:
             yield line({"t": "error", "message": "The scan stopped early. Try again in a few minutes.", "detail": type(e).__name__})

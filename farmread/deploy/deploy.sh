@@ -66,7 +66,7 @@ else
   KEY=${KEY:-$(openssl rand -hex 24)}
   gcloud run deploy "$SERVICE" --source . --region "$REGION" --allow-unauthenticated \
     --cpu 1 --memory 1Gi --concurrency 2 --max-instances 2 --min-instances 0 --timeout 300 --cpu-boost \
-    --set-env-vars "KP_ORIGIN_KEY=$KEY,KP_DAILY_CAP=$DAILY_CAP,KP_MAX_CONCURRENT=2,KP_WORKERS=48,KP_DEADLINE_S=170"
+    --set-env-vars "KP_ORIGIN_KEY=$KEY,KP_DAILY_CAP=$DAILY_CAP,KP_MAX_CONCURRENT=2,KP_WORKERS=48,KP_DEADLINE_S=240"
 fi
 URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
 echo "API is at $URL (it refuses requests without the origin key)"

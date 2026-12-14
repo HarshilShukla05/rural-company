@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>FarmRead · Your khet, seen from space</title>
-<meta name="description" content="Drop a pin on any farm in India. See three years of its crop seasons from satellite pictures, and what could grow there. Free.">
-<meta property="og:title" content="FarmRead · Your khet, seen from space">
-<meta property="og:description" content="Drop a pin on any farm in India. Watch a satellite read its last 3 years, season by season. Free, no sign-up.">
+<title>FarmRead · Any field's growing history, read from space</title>
+<meta name="description" content="Paste a Google Maps link to any field on Earth. See its growing history since 2019, season by season, from free Sentinel-2 satellite pictures. Free, no sign-up, open source.">
+<meta property="og:title" content="FarmRead · Any field's growing history, read from space">
+<meta property="og:description" content="Paste a Google Maps link to any field on Earth. Watch a satellite read its history since 2019, season by season. Free, no sign-up.">
 <meta property="og:image" content="https://farmread.discomp.cloud/og.png">
 <meta property="og:url" content="https://farmread.discomp.cloud/">
 <meta name="twitter:card" content="summary_large_image">
@@ -26,8 +26,8 @@
 
 <main>
   <section class="hero">
-    <h1>Drop a pin on any khet in India.<br><span class="glow">Watch space read its last 3 years.</span></h1>
-    <p class="sub">Every 5 days a satellite photographs every field in India. FarmRead reads those pictures for your field, season by season, then tells you what could grow there and what it may earn. Free. No sign-up.</p>
+    <h1>Drop a pin on any field on Earth.<br><span class="glow">Watch space read its history since 2019.</span></h1>
+    <p class="sub">Every few days a Sentinel-2 satellite photographs every farm on Earth. FarmRead reads those pictures for your field and finds its own growing seasons, year by year since 2019. In India it also tells you what could grow there and what it may earn. Free. No sign-up.</p>
   </section>
 
   <section class="stage">
@@ -41,7 +41,7 @@
       <form id="where" autocomplete="off">
         <label for="q">Coordinates or a Google Maps link</label>
         <div class="row">
-          <input id="q" name="q" placeholder="25.4400, 81.8400  or  maps.app.goo.gl/…" maxlength="300">
+          <input id="q" name="q" placeholder="41.9500, -93.4000  or  maps.app.goo.gl/…" maxlength="300">
           <button type="submit" class="ghost">Go</button>
         </div>
       </form>
@@ -53,13 +53,13 @@
       <div class="opts">
         <label>Field size
           <select id="radius">
-            <option value="25">Small (about half an acre)</option>
-            <option value="35" selected>Medium (about 1 acre)</option>
-            <option value="55">Large (about 2.4 acres)</option>
-            <option value="80">Very large (about 5 acres)</option>
+            <option value="25">Small (about half an acre, 0.2 ha)</option>
+            <option value="35" selected>Medium (about 1 acre, 0.4 ha)</option>
+            <option value="55">Large (about 2.4 acres, 1 ha)</option>
+            <option value="80">Very large (about 5 acres, 2 ha)</option>
           </select>
         </label>
-        <label>Soil
+        <label>Soil (for India's crop plans)
           <select id="soil">
             <option value="loam" selected>Loam (normal, not sure)</option>
             <option value="sandy">Sandy / light</option>
@@ -70,8 +70,8 @@
       </div>
 
       <div class="pinbox" id="pinbox">No pin yet.</div>
-      <button id="scan" class="go" disabled>Scan my khet</button>
-      <p class="fine">Scans take about a minute. Each person gets a few free scans a day. Shared links show the pin's location, so share only fields you're happy to show.</p>
+      <button id="scan" class="go" disabled>Scan this field</button>
+      <p class="fine">Scans take a minute or two. Each person gets a few free scans a day. Shared links show the pin's location, so share only fields you're happy to show.</p>
     </aside>
   </section>
 
@@ -94,15 +94,19 @@
     <div class="stats" id="stats"></div>
 
     <h3>Season by season</h3>
+    <p class="muted" id="seasonNote"></p>
     <div class="seasons" id="seasons"></div>
     <ul class="clues" id="clues"></ul>
 
     <h3>What could grow here</h3>
-    <p class="muted" id="climateLine"></p>
-    <div class="rotations" id="rotations"></div>
-    <details class="crops"><summary>Every crop, scored</summary><div id="crops"></div></details>
+    <p class="muted" id="adviceOff" hidden></p>
+    <div id="advice">
+      <p class="muted" id="climateLine"></p>
+      <div class="rotations" id="rotations"></div>
+      <details class="crops"><summary>Every crop, scored</summary><div id="crops"></div></details>
+    </div>
 
-    <h3>Your Khet Wrapped</h3>
+    <h3 id="wrappedTitle">Your field, wrapped</h3>
     <div class="wrapped">
       <canvas id="card" width="1080" height="1350"></canvas>
       <div class="share">
@@ -120,9 +124,12 @@
     <h2>What FarmRead can and can't tell you</h2>
     <ul>
       <li><b>It sees greenness, not crop names.</b> It reads how green the field was on each clear day (NDVI from Sentinel-2). Timing gives clues, like wheat staying green into March, but it can't name the crop for sure.</li>
-      <li><b>Clouds hide the monsoon.</b> July to September is often cloudy, so kharif has fewer clear looks than rabi.</li>
+      <li><b>Seasons come from the field itself.</b> Outside India, FarmRead finds the green-ups that repeat year after year and names each season by its months. A field farmed only once, or a pasture, orchard or forest that stays green, gets one row per year instead. India keeps kharif, rabi and zaid.</li>
+      <li><b>Clouds hide some seasons.</b> Monsoon and rainy-season months (and northern winters) are often cloudy, so those seasons have fewer clear looks. Very cloudy places may show "too cloudy to tell".</li>
+      <li><b>Snow, deserts and the far north are hard.</b> Snow-covered looks are skipped. Remote desert may have no pictures at all. Sentinel-2 covers land from 56°S to 84°N.</li>
+      <li><b>Older years are read more thinly.</b> The last three years use every pass; earlier years use about one look every 10 days, which keeps each scan quick.</li>
       <li><b>Small fields mix with neighbours.</b> Each picture square is 20 m. On a field under half an acre, the edges include the next field, the road or trees.</li>
-      <li><b>Soil is a guess you choose.</b> Pick your soil above. A Soil Health Card test makes the advice much better.</li>
+      <li><b>Crop plans and earnings are for India only, for now.</b> Soil is a guess you choose: pick it above. A Soil Health Card test makes the advice much better.</li>
       <li><b>Money is typical, not yours.</b> Earnings use average yields, MSP or typical mandi prices, and typical costs. Your own yields, prices and water decide the real answer.</li>
       <li><b>Climate is 2014 to 2021.</b> Rain and heat come from the ERA5 weather record on a 25 km grid. Crop scores are tuned best for the north Indian plains; treat the south and the desert as rough.</li>
       <li><b>Water matters most.</b> It assumes you can irrigate when the crop needs it (borewell, canal). Without that, trust the rain-fed crops only.</li>

@@ -2,18 +2,23 @@
 (() => {
 "use strict";
 const $ = (id) => document.getElementById(id);
-const INDIA = [6.0, 37.5, 68.0, 97.5];
 const DEMOS = [
   // Well-known farming belts, chosen as plain examples; none of them is anyone's own field we know of.
+  { name: "Iowa corn belt", lat: 42.2, lon: -93.4 },
   { name: "Punjab wheat belt", lat: 30.8402, lon: 75.7330 },
-  { name: "Godavari delta", lat: 16.7, lon: 81.7 },
-  { name: "Marathwada", lat: 19.0, lon: 77.3 },
+  { name: "Beauce wheat, France", lat: 48.25, lon: 1.70 },
+  { name: "Mato Grosso soy, Brazil", lat: -12.6, lon: -55.8 },
+  { name: "Western Australia wheat", lat: -31.4, lon: 117.6 },
 ];
 const state = { pin: null, polygon: null, running: false, last: null };
-const fmtDate = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const fmtDate = (s) => new Date(s + "T00:00:00Z").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const rs = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
 const rsK = (n) => "₹" + (n / 1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/, "") + "k";
-const inIndia = (la, lo) => la >= INDIA[0] && la <= INDIA[1] && lo >= INDIA[2] && lo <= INDIA[3];
+// Sentinel-2 photographs land from 56°S to 84°N.
+const onEarth = (la, lo) => Number.isFinite(la) && Number.isFinite(lo) && la >= -56 && la <= 84 && lo >= -180 && lo <= 180;
+const OUTSIDE = "Sentinel-2 photographs land from 56°S to 84°N. Drop the pin inside that band.";
+// History starts in autumn so the first winter crop is whole; call that "since" the next year.
+const sinceYear = (meta) => { if (!meta) return "2019"; const d = new Date(meta.start + "T00:00:00Z"); return String(d.getUTCFullYear() + (d.getUTCMonth() >= 6 ? 1 : 0)); };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 function toast(msg, ms = 3800) {
@@ -22,7 +27,7 @@ function toast(msg, ms = 3800) {
 }
 
 /* ---------------- map ---------------- */
-const map = L.map("map", { zoomControl: true, attributionControl: true, worldCopyJump: true }).setView([22.6, 79.0], 5);
+const map = L.map("map", { zoomControl: true, attributionControl: true, worldCopyJump: true }).setView([25, 10], 2);
 L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
   maxZoom: 19, maxNativeZoom: 18,
   attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics",
@@ -34,7 +39,8 @@ const pinIcon = L.divIcon({ className: "", html: '<div class="pinmark"></div>', 
 let marker = null, ring = null, poly = null;
 
 function setPin(lat, lon, { fly = true } = {}) {
-  if (!inIndia(lat, lon)) { toast("FarmRead covers India only for now."); return; }
+  lon = ((lon + 540) % 360) - 180;   // the map wraps; keep longitudes in -180..180
+  if (!onEarth(lat, lon)) { toast(OUTSIDE); return; }
   state.pin = { lat: +lat.toFixed(5), lon: +lon.toFixed(5) }; state.polygon = null;
   if (poly) { poly.remove(); poly = null; }
   if (!marker) {
@@ -51,7 +57,7 @@ function setPin(lat, lon, { fly = true } = {}) {
 }
 
 function setPolygon(pts) {
-  if (pts.some(([a, b]) => !inIndia(a, b))) { toast("FarmRead covers India only for now."); return; }
+  if (pts.some(([a, b]) => !onEarth(a, b))) { toast(OUTSIDE); return; }
   state.polygon = pts; state.pin = null;
   [marker, ring, poly].forEach((l) => l && l.remove()); marker = ring = null;
   poly = L.polygon(pts, { color: "#b6ff3b", weight: 2, fillOpacity: 0.12 }).addTo(map);
@@ -75,10 +81,12 @@ $("where").addEventListener("submit", async (e) => {
   e.preventDefault();
   const q = $("q").value.trim();
   if (!q) return;
-  if (/^https?:\/\//i.test(q) || /goo\.gl|google\./i.test(q)) {
+  // Links, and coordinates written with N/S/E/W or degrees-minutes-seconds, are read by the server.
+  if (/^https?:\/\//i.test(q) || /goo\.gl|google\./i.test(q) || /[°′″'"NSEWnsew]/.test(q)) {
+    const isLink = /^https?:\/\//i.test(q) || /goo\.gl|google\./i.test(q);
     try {
       const r = await fetch("/api/resolve", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ where: /^https?:/i.test(q) ? q : "https://" + q }) });
+        body: JSON.stringify({ where: !isLink || /^https?:/i.test(q) ? q : "https://" + q }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || j.message || "Could not read that link");
       if (j.corners) setPolygon(j.corners); else setPin(j.lat, j.lon);
@@ -88,7 +96,7 @@ $("where").addEventListener("submit", async (e) => {
   const pts = parseCoords(q);
   if (pts.length === 1) setPin(pts[0][0], pts[0][1]);
   else if (pts.length >= 3) setPolygon(pts);
-  else toast("Paste coordinates like 25.4400, 81.8400, or a Google Maps link.");
+  else toast("Paste coordinates like 41.9500, -93.4000, or a Google Maps link.");
 });
 $("locate").addEventListener("click", () => {
   if (!navigator.geolocation) return toast("Your browser can't share location.");
@@ -103,18 +111,15 @@ DEMOS.forEach((d) => {
 });
 
 /* ---------------- live chart ---------------- */
-const chart = { pts: [], clouds: [], start: null, end: null, seasons: null };
-const SEASON_BANDS = [["Kharif", "07-15", "10-20", "#58c4ff"], ["Rabi", "12-01", "03-20", "#ffc83d"], ["Zaid", "04-15", "06-15", "#c58b52"]];
-function bands(start, end) {
-  const out = [];
-  for (let y = start.getUTCFullYear() - 1; y <= end.getUTCFullYear(); y++) {
-    for (const [k, a, b, c] of SEASON_BANDS) {
-      const s = new Date(`${y}-${a}T00:00:00Z`);
-      const e = new Date(`${k === "Rabi" ? y + 1 : y}-${b}T00:00:00Z`);
-      if (e > start && s < end) out.push({ k, s, e, c, label: k === "Rabi" ? `Rabi ${y}-${String(y + 1).slice(2)}` : `${k} ${y}` });
-    }
-  }
-  return out;
+const chart = { pts: [], clouds: [], start: null, end: null, seasons: null, kinds: null };
+const BAND_COLORS = ["#58c4ff", "#ffc83d", "#c58b52", "#c58bff"];
+// Season windows come from the scan itself (each field gets its own), so bands appear once it finishes.
+function bands() {
+  const kinds = chart.kinds || [];
+  return (chart.seasons || []).map((s) => ({
+    k: s.kind, label: s.season, use: s.use, c: BAND_COLORS[Math.max(0, kinds.indexOf(s.kind)) % BAND_COLORS.length],
+    s: new Date(s.start + "T00:00:00Z"), e: new Date(s.end + "T00:00:00Z"),
+  }));
 }
 function drawChart(cv, opts = {}) {
   const ctx = cv.getContext("2d");
@@ -127,9 +132,9 @@ function drawChart(cv, opts = {}) {
   const t0 = chart.start.getTime(), t1 = chart.end.getTime();
   const X = (d) => x0 + pad.l + ((d - t0) / (t1 - t0)) * (W - pad.l - pad.r);
   const Y = (v) => y0 + pad.t + (1 - Math.max(0, Math.min(1, v))) * (H - pad.t - pad.b);
-  const sea = Object.fromEntries((chart.seasons || []).map((s) => [s.season, s]));
-  for (const b of bands(chart.start, chart.end)) {
-    const s = sea[b.label]; const lit = s && s.use.startsWith("cropped");
+  for (const b of bands()) {
+    if (b.e <= chart.start || b.s >= chart.end) continue;
+    const lit = b.use.startsWith("cropped") || b.use === "green all year";
     ctx.fillStyle = b.c + (lit ? "38" : "14");
     const xa = Math.max(X(b.s), x0 + pad.l), xb = Math.min(X(b.e), x0 + W - pad.r);
     ctx.fillRect(xa, y0 + pad.t, xb - xa, H - pad.t - pad.b);
@@ -179,7 +184,7 @@ async function runScan() {
   if (state.running || (!state.pin && !state.polygon)) return;
   state.running = true; $("scan").disabled = true; $("scan").textContent = "Scanning…";
   $("radar").hidden = false; $("live").hidden = false; $("results").hidden = true;
-  chart.pts = []; chart.clouds = []; chart.start = chart.end = chart.seasons = null;
+  chart.pts = []; chart.clouds = []; chart.start = chart.end = chart.seasons = chart.kinds = null;
   const ctr = { pass: 0, clear: 0, cloud: 0, total: 0, best: null };
   ["cPass", "cClear", "cCloud"].forEach((k) => ($(k).textContent = "0")); $("cGreen").textContent = "–"; $("prog").style.width = "0%";
   $("ticker").textContent = "Finding the satellite's passes over your field…";
@@ -211,6 +216,7 @@ async function runScan() {
     if (!res.seasons) throw new Error("The scan stopped early. Try again in a few minutes.");
     $("prog").style.width = "100%";
     $("ticker").textContent = `Done: ${ctr.pass} passes read${res.cached ? " (saved scan)" : ""}`;
+    if (res.seasons.partial) toast("The scan ran out of time, so the oldest years may be thin. Scan again later for the full record.", 7000);
     state.last = res;
     showResults(res);
   } catch (err) {
@@ -240,7 +246,7 @@ function handle(e, res, ctr) {
       $("ticker").textContent = `${fmtDate(e.date)} · cloudy, skipped`;
     }
     if (ctr.total) $("prog").style.width = Math.min(98, (100 * ctr.pass) / ctr.total) + "%";
-  } else if (e.t === "seasons") { res.seasons = e; chart.seasons = e.seasons; }
+  } else if (e.t === "seasons") { res.seasons = e; chart.seasons = e.seasons; chart.kinds = e.kinds; }
   else if (e.t === "advice") res.advice = e;
 }
 function updateUrl(b) {
@@ -256,15 +262,21 @@ function updateUrl(b) {
 /* ---------------- results ---------------- */
 function showResults(res) {
   const { seasons, clues, stats } = res.seasons;
+  const kinds = res.seasons.kinds || [];
+  const since = sinceYear(res.meta);
+  const india = res.seasons.scheme === "india";
   const adv = res.advice;
   $("results").hidden = false;
   const done = seasons.filter((s) => s.use !== "season under way" && s.clear > 0);
   const farmed = done.filter((s) => s.use.startsWith("cropped")).length;
+  const greenYears = done.filter((s) => s.use === "green all year").length;
   $("headline").textContent = !stats.clear_passes
     ? "Clouds hid this field on almost every pass. Try a pin nearby."
     : !farmed && stats.greenest_ndvi < 0.3
-    ? "This spot never turned green in 3 years. It may be a building, a road or barren land, not a farm."
-    : `This field was farmed in ${farmed} of ${done.length} seasons, and green on ${Math.round(100 * stats.green_days_share)}% of clear days.`;
+    ? `This spot never turned green since ${since}. It may be a building, a road, desert or bare land, not a farm.`
+    : greenYears && greenYears >= done.length / 2
+    ? `This spot stayed green all year in ${greenYears} of ${done.length} years: pasture, orchard, a perennial crop or trees.`
+    : `This field was farmed in ${farmed} of ${done.length} seasons since ${since}, and green on ${Math.round(100 * stats.green_days_share)}% of clear days.`;
   $("stats").innerHTML = [
     [stats.clear_passes ?? 0, "clear looks from space"],
     [stats.greenest_date ? fmtDate(stats.greenest_date) : "–", `greenest day${stats.greenest_ndvi ? ` (${stats.greenest_ndvi.toFixed(2)})` : ""}`],
@@ -272,27 +284,38 @@ function showResults(res) {
     [res.field ? `${res.field.acres} acres` : "–", "area scanned"],
   ].map(([b, s]) => `<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
 
-  // season grid, one row per crop year
+  // season grid, one row per crop year, one column per season this field has
   const years = {};
-  for (const s of seasons) {
-    const y = s.kind === "Zaid" ? +s.season.slice(-4) - 1 : +s.season.match(/\d{4}/)[0];
-    (years[y] = years[y] || {})[s.kind] = s;
-  }
+  for (const s of seasons) (years[s.row] = years[s.row] || {})[s.kind] = s;
   let delay = 0;
   $("seasons").innerHTML = Object.keys(years).sort().map((y) => {
-    const row = ["Kharif", "Rabi", "Zaid"].map((k) => {
+    const row = kinds.map((k) => {
       const s = years[y][k]; delay += 60;
-      if (!s) return `<div class="tile na"><small>${k}</small><b>no pictures</b></div>`;
-      const cls = s.use.startsWith("cropped") ? "" : s.clear ? "fallow" : "na";
+      if (!s) return `<div class="tile na"><small>${esc(k)}</small><b>no pictures</b></div>`;
+      const green = s.use.startsWith("cropped") || s.use === "green all year";
+      const cls = green ? "" : s.clear ? "fallow" : "na";
       const bg = cls ? "" : `background:linear-gradient(135deg, ${ndviColor(s.peak)}, ${ndviColor(Math.max(0, s.peak - 0.25))})`;
       const label = !s.clear ? "too cloudy to tell" : s.peak < 0 ? "under water" : s.use;
-      return `<div class="tile ${cls}" style="${bg};animation-delay:${delay}ms"><small>${k}</small><b>${esc(label)}</b>${s.clear ? `<small>peak ${s.peak.toFixed(2)} · ${s.clear} look${s.clear === 1 ? "" : "s"}</small>` : ""}</div>`;
+      return `<div class="tile ${cls}" style="${bg};animation-delay:${delay}ms"><small>${esc(k)}</small><b>${esc(label)}</b>${s.clear ? `<small>peak ${s.peak.toFixed(2)} · ${s.clear} look${s.clear === 1 ? "" : "s"}</small>` : ""}</div>`;
     }).join("");
-    return `<div class="syear"><div class="y">${y}-${String(+y + 1).slice(2)}</div>${row}</div>`;
+    return `<div class="syear" style="grid-template-columns:5.5em repeat(${kinds.length}, 1fr)"><div class="y">${esc(y)}</div>${row}</div>`;
   }).join("");
-  $("clues").innerHTML = Object.entries(clues).map(([k, v]) => `<li><b>${k}:</b> ${esc(v)}</li>`).join("");
+  $("seasonNote").textContent = india ? "Seasons use India's calendar: kharif, rabi and zaid."
+    : res.seasons.scheme === "derived" ? `Seasons come from this field's own green-ups since ${since}: ${kinds.join(", ")}.`
+    : "No crop cycle repeats here, so each row is one calendar year.";
+  $("clues").innerHTML = Object.entries(clues).map(([k, v]) => `<li><b>${esc(k)}:</b> ${esc(v)}</li>`).join("");
 
-  // what to grow
+  // what to grow (India only for now)
+  $("advice").hidden = !adv.available;
+  $("adviceOff").hidden = !!adv.available;
+  $("adviceOff").textContent = adv.message || "";
+  $("wrappedTitle").textContent = india ? "Your Khet Wrapped" : "Your field, wrapped";
+  if (!adv.available) {
+    drawCard(res, farmed, done.length);
+    setupShare(res, farmed, done.length);
+    setTimeout(() => $("results").scrollIntoView({ behavior: "smooth", block: "start" }), 300);
+    return;
+  }
   const c = adv.climate;
   let line = `Rain here averages about ${Math.round(c.rain_mm)} mm a year (${Math.round(c.rain_min)} to ${Math.round(c.rain_max)}), with about ${Math.round(c.hot40_days)} days over 40°C.`;
   if (c.rain_mm < 450) line += " This is dry country: every crop below needs dependable irrigation.";
@@ -327,7 +350,8 @@ function drawCard(res, farmed, seen) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 26; i++) { ctx.beginPath(); ctx.arc((i * 397) % W, (i * 613) % H, 2 + (i % 5), 0, 7); ctx.fillStyle = "#b6ff3b18"; ctx.fill(); }
   const st = res.seasons.stats;
-  ctx.fillStyle = "#b6ff3b"; ctx.font = "800 34px system-ui"; ctx.fillText("MY KHET WRAPPED", 80, 120);
+  const india = res.seasons.scheme === "india";
+  ctx.fillStyle = "#b6ff3b"; ctx.font = "800 34px system-ui"; ctx.fillText(india ? "MY KHET WRAPPED" : "MY FIELD, WRAPPED", 80, 120);
   ctx.fillStyle = "#9bb8a4"; ctx.font = "500 30px system-ui";
   ctx.fillText(`${fmtDate(res.meta.start)} to ${fmtDate(res.meta.end)}, read from space`, 80, 170);
   ctx.fillStyle = "#e9f5ec"; ctx.font = "800 92px system-ui";
@@ -343,11 +367,22 @@ function drawCard(res, farmed, seen) {
     ctx.fillStyle = "#b6ff3b"; ctx.font = "800 58px system-ui"; ctx.fillText(b, x + 28, 925);
     ctx.fillStyle = "#9bb8a4"; ctx.font = "500 28px system-ui"; ctx.fillText(s, x + 28, 975);
   });
-  const top = (res.advice.rotations || [])[0];
-  ctx.fillStyle = "#9bb8a4"; ctx.font = "600 30px system-ui"; ctx.fillText("Best plan for this land, on paper", 80, 1085);
-  ctx.fillStyle = "#e9f5ec"; ctx.font = "800 44px system-ui";
-  wrapText(ctx, top ? cap(top.rotation) : "Needs a closer look", 80, 1140, W - 160, 52);
-  if (top) { ctx.fillStyle = "#ffc83d"; ctx.font = "800 44px system-ui"; ctx.fillText(`about ${rsK(top.expected_net_rs_acre)} per acre a year`, 80, 1250); }
+  if (res.advice.available) {
+    const top = (res.advice.rotations || [])[0];
+    ctx.fillStyle = "#9bb8a4"; ctx.font = "600 30px system-ui"; ctx.fillText("Best plan for this land, on paper", 80, 1085);
+    ctx.fillStyle = "#e9f5ec"; ctx.font = "800 44px system-ui";
+    wrapText(ctx, top ? cap(top.rotation) : "Needs a closer look", 80, 1140, W - 160, 52);
+    if (top) { ctx.fillStyle = "#ffc83d"; ctx.font = "800 44px system-ui"; ctx.fillText(`about ${rsK(top.expected_net_rs_acre)} per acre a year`, 80, 1250); }
+  } else {
+    const kinds = (res.seasons.kinds || []).filter((k) => k !== "Year");
+    ctx.fillStyle = "#9bb8a4"; ctx.font = "600 30px system-ui";
+    ctx.fillText(kinds.length ? "This field's growing seasons" : "Growing pattern", 80, 1085);
+    ctx.fillStyle = "#e9f5ec"; ctx.font = "800 44px system-ui";
+    const clue = Object.values(res.seasons.clues || {})[0] || "";
+    wrapText(ctx, kinds.length ? kinds.join("  ·  ") : cap(clue.split(":")[0] || "Read from space"), 80, 1140, W - 160, 52);
+    ctx.fillStyle = "#ffc83d"; ctx.font = "800 40px system-ui";
+    ctx.fillText(`${res.field ? res.field.lat.toFixed(2) + ", " + res.field.lon.toFixed(2) : ""}`, 80, 1250);
+  }
   ctx.fillStyle = "#b6ff3b"; ctx.font = "800 34px system-ui"; ctx.fillText("Scan yours free → farmread.discomp.cloud", 80, 1310);
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -363,15 +398,16 @@ function wrapText(c, t, x, y, w, lh) {
 function setupShare(res, farmed, seen) {
   const url = location.href;
   const st = res.seasons.stats;
-  const text = `My khet, read from space: green on ${Math.round(100 * (st.green_days_share || 0))}% of clear days, farmed ${farmed} of ${seen} seasons. Scan any field in India free:`;
+  const what = res.seasons.scheme === "india" ? "My khet" : "This field";
+  const text = `${what}, read from space: green on ${Math.round(100 * (st.green_days_share || 0))}% of clear days, farmed ${farmed} of ${seen} seasons since ${sinceYear(res.meta)}. Scan any field on Earth free:`;
   $("shareX").href = "https://x.com/intent/post?text=" + encodeURIComponent(text) + "&url=" + encodeURIComponent(url);
   $("shareWa").href = "https://wa.me/?text=" + encodeURIComponent(text + " " + url);
   $("copy").onclick = async () => { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch { toast(url, 8000); } };
-  $("dl").onclick = () => $("card").toBlob((b) => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "khet-wrapped.png"; a.click(); });
+  $("dl").onclick = () => $("card").toBlob((b) => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "field-wrapped.png"; a.click(); });
   if (navigator.canShare) {
     $("shareNative").hidden = false;
     $("shareNative").onclick = () => $("card").toBlob(async (b) => {
-      const file = new File([b], "khet-wrapped.png", { type: "image/png" });
+      const file = new File([b], "field-wrapped.png", { type: "image/png" });
       const data = navigator.canShare({ files: [file] }) ? { files: [file], text, url } : { text, url };
       try { await navigator.share(data); } catch {}
     });
@@ -385,7 +421,7 @@ function setupShare(res, farmed, seen) {
   if (p.get("soil") && [...$("soil").options].some((o) => o.value === p.get("soil"))) $("soil").value = p.get("soil");
   if (p.get("pin")) {
     const pts = parseCoords(p.get("pin"));
-    if (pts.length === 1 && inIndia(...pts[0])) { setPin(pts[0][0], pts[0][1]); setTimeout(runScan, 900); }
+    if (pts.length === 1 && onEarth(...pts[0])) { setPin(pts[0][0], pts[0][1]); setTimeout(runScan, 900); }
   } else if (p.get("field")) {
     const pts = p.get("field").split(";").map((s) => s.split(",").map(Number)).filter((a) => a.length === 2 && a.every(Number.isFinite));
     if (pts.length >= 3 && pts.length <= 40) { setPolygon(pts); setTimeout(runScan, 900); }

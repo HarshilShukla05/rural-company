@@ -20,9 +20,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 import fieldsat as fs          # noqa: E402  (window maths, reflectance, scene names)
 
-INDIA = (6.0, 37.5, 68.0, 97.5)          # lat0, lat1, lon0, lon1
-YEARS_BACK = int(os.environ.get("KP_YEARS_BACK", "3"))
+INDIA = (6.0, 37.5, 68.0, 97.5)          # lat0, lat1, lon0, lon1 (only for India's own season names and crop advice)
+# History starts here: autumn 2018, so the first winter crops of 2019 (rabi, winter wheat) are whole.
+HISTORY_START = dt.date.fromisoformat(os.environ.get("KP_HISTORY_START", "2018-10-01"))
 WORKERS = int(os.environ.get("KP_WORKERS", "48"))
+MAX_ORBITS = int(os.environ.get("KP_MAX_ORBITS", "1"))
+FULL_YEARS = float(os.environ.get("KP_FULL_YEARS", "3"))
+OLD_STEP_DAYS = int(os.environ.get("KP_OLD_STEP_DAYS", "9"))
 MIN_CLEAR = 0.8
 
 _lock = threading.Lock()
@@ -108,10 +112,28 @@ def one_pass(scene, geom):
     return dict(row, status="ok", ndvi=round(float(np.median(v)), 3), px=int(v.size))
 
 
+def in_india(lat, lon):
+    a, b, c, d = INDIA
+    return a <= lat <= b and c <= lon <= d
+
+
 def crop_window(today=None):
-    today = today or dt.date.today()
-    y = today.year - YEARS_BACK if today.month >= 7 else today.year - YEARS_BACK - 1
-    return dt.date(y, 6, 1), today
+    return HISTORY_START, today or dt.date.today()
+
+
+def thin(scenes, today=None):
+    """Keeps every pass of the last FULL_YEARS years and about one every OLD_STEP_DAYS days before that.
+
+    Old years only need their seasons' shape, and this keeps a scan back to 2018 at about the
+    cost of three full years (one orbit, 5-day looks, then 10-day looks)."""
+    cut = (today or dt.date.today()) - dt.timedelta(days=round(365.25 * FULL_YEARS))
+    out, last = [], None
+    for s in sorted(scenes, key=lambda s: s["time"]):
+        d = s["time"].date()
+        if d >= cut or last is None or (d - last).days >= OLD_STEP_DAYS:
+            out.append(s)
+            last = d
+    return sorted(out, key=lambda s: s["time"], reverse=True)
 
 
 class NotFarmland(Exception):
@@ -149,80 +171,33 @@ def stream_passes(geom, deadline, cancel=None):
         keep = [o for o in by_orbit if empty[o] < len(probes[o])]
         if not keep:
             raise NotFarmland("nodata")
+        # Where two orbits see the pin, one is enough for seasons (a look every 5 days or less)
+        # and halves the reading. Keep the one whose probes saw the field best, then the longer record.
+        keep = sorted(keep, key=lambda o: (empty[o], -len(by_orbit[o])))[:MAX_ORBITS]
         wet = [r["water"] for r in rows if "water" in r]
         if wet and float(np.median(wet)) > 0.6:
             raise NotFarmland("water")
-        rest = [s for o in keep for s in by_orbit[o][len(probes[o]):]]
+        rest = thin([s for o in keep for s in by_orbit[o][len(probes[o]):]])
         yield "meta", dict(tile=tile, passes=len(rest) + len(rows), orbits=len(keep),
                            start=start.isoformat(), end=end.isoformat())
         for r in rows:
             yield "pass", r
-        futs = [ex.submit(one_pass, s, geom) for s in rest]
-        for f in cf.as_completed(futs, timeout=max(1, deadline - time.time())):
-            if cancel and cancel.is_set():
-                break
-            try:
-                yield "pass", f.result()
-            except Exception as e:
-                yield "pass", dict(status="error", error=str(e)[:80])
+        futs = [ex.submit(one_pass, s, geom) for s in rest]   # newest first: a cut scan loses the oldest years
+        try:
+            for f in cf.as_completed(futs, timeout=max(1, deadline - time.time())):
+                if cancel and cancel.is_set():
+                    break
+                try:
+                    yield "pass", f.result()
+                except Exception as e:
+                    yield "pass", dict(status="error", error=str(e)[:80])
+        except cf.TimeoutError:
+            yield "partial", None
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
 
 
-# ------------------------------------------------------------------ seasons
-def seasons(rows):
-    ok = sorted([r for r in rows if r.get("status") == "ok"], key=lambda r: r["date"])
-    if not ok:
-        return []
-    D = lambda s: dt.date.fromisoformat(s)
-    first, today = D(ok[0]["date"]), dt.date.today()
-    out = []
-    for kind, label, a, b in fs.season_windows(range(first.year - 1, today.year + 1)):
-        if a < first - dt.timedelta(days=5) or a > today:
-            continue
-        s = [r for r in ok if a <= D(r["date"]) <= b]
-        pre = [r for r in ok if a - dt.timedelta(days=60) <= D(r["date"]) < a + dt.timedelta(days=20)]
-        n = len(s)
-        vals = np.array([r["ndvi"] for r in s]) if n else np.array([])
-        peak = float(np.quantile(vals, 0.9)) if n >= 3 else (float(vals.max()) if n else None)
-        pk = max(s, key=lambda r: r["ndvi"])["date"] if n else None
-        base = min(r["ndvi"] for r in pre) if pre else (float(vals.min()) if n else 0.0)
-        use = fs.classify(peak if n else 0, base, n)
-        if b > today:
-            use = "season under way"
-        out.append(dict(kind=kind, season=label, start=a.isoformat(), end=b.isoformat(), clear=n,
-                        peak=round(peak, 2) if peak is not None else None, peak_date=pk, use=use))
-    return out
-
-
-def crop_guess(sea, rows):
-    """Timing clues only. Returns short text per season kind."""
-    ok = [r for r in rows if r.get("status") == "ok"]
-    notes = {}
-    rabi = [s for s in sea if s["kind"] == "Rabi" and s["use"].startswith("cropped") and s["peak_date"]]
-    if rabi:
-        months = [int(s["peak_date"][5:7]) for s in rabi]
-        late = sum(m in (2, 3) for m in months)
-        early = sum(m in (12, 1) for m in months)
-        if late >= early:
-            notes["Rabi"] = "Peaks in Feb and stays green into March: wheat-like timing"
-        else:
-            notes["Rabi"] = "Peaks Dec-Jan and is done early: mustard, gram or a short winter crop"
-    kh = [s for s in sea if s["kind"] == "Kharif" and s["use"].startswith("cropped") and s["peak_date"]]
-    if kh:
-        months = [int(s["peak_date"][5:7]) for s in kh]
-        if sum(m >= 10 for m in months) > len(months) / 2:
-            notes["Kharif"] = "Green until October: a long monsoon crop like paddy or arhar"
-        else:
-            notes["Kharif"] = "Peaks Aug-Sep: a monsoon crop (paddy, maize, bajra or pulses; timing alone can't tell which)"
-    z = [s for s in sea if s["kind"] == "Zaid"]
-    if z:
-        crop = sum(s["use"].startswith("cropped") for s in z)
-        notes["Zaid"] = (f"Summer crop in {crop} of {len(z)} years" if crop else
-                         "Left bare every summer: room for a 65-day summer moong")
-    return notes
-
-
+# ------------------------------------------------------------------ seasons: see seasons.py
 def pulse_stats(rows, sea):
     ok = sorted([r for r in rows if r.get("status") == "ok"], key=lambda r: r["date"])
     if not ok:

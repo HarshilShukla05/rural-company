@@ -3,13 +3,15 @@
 //   2. edge cache of finished scans      (repeat pins cost nothing)
 //   3. per-IP burst limit                (Workers Rate Limiting binding)
 //   4. per-IP and site-wide daily caps   (Durable Object)
-//   5. origin key, India-only, area cap, concurrency cap, deadline (Cloud Run)
+//   5. origin key, area cap, concurrency cap, deadline (Cloud Run)
 import { DurableObject } from "cloudflare:workers";
 
 const CACHE_HOST = "https://farmread-cache.internal";
 const SCAN_TTL = 3 * 86400;
+const CACHE_VER = "v2";   // bump when the scan's output changes, so old cached scans aren't replayed
 const SOILS = new Set(["sandy", "loam", "clay_loam", "clay"]);
-const inIndia = (lat, lon) => lat >= 6 && lat <= 37.5 && lon >= 68 && lon <= 97.5;
+// Anywhere Sentinel-2 photographs land: 56°S to 84°N, every longitude.
+const onEarth = (lat, lon) => lat >= -56 && lat <= 84 && lon >= -180 && lon <= 180;
 
 const json = (obj, status = 200, extra = {}) =>
   new Response(JSON.stringify(obj), {
@@ -41,19 +43,19 @@ function normalise(body) {
     if (body.polygon.length < 3 || body.polygon.length > 40) return null;
     out.polygon = body.polygon.map((p) => [Number(p[0]), Number(p[1])].map((v) => Math.round(v * 1e5) / 1e5));
     if (out.polygon.flat().some((v) => !Number.isFinite(v))) return null;
-    if (!out.polygon.every(([a, b]) => inIndia(a, b))) return "outside";
+    if (!out.polygon.every(([a, b]) => onEarth(a, b))) return "outside";
   } else if (body.lat != null && body.lon != null) {
     const lat = Number(body.lat), lon = Number(body.lon);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
     out.lat = Math.round(lat * 1e4) / 1e4;
     out.lon = Math.round(lon * 1e4) / 1e4;
-    if (!inIndia(out.lat, out.lon)) return "outside";
+    if (!onEarth(out.lat, out.lon)) return "outside";
   } else return null;
   return out;
 }
 
 async function scanKey(n) {
-  return `${CACHE_HOST}/scan/${await sha(JSON.stringify(n))}`;
+  return `${CACHE_HOST}/scan/${CACHE_VER}/${await sha(JSON.stringify(n))}`;
 }
 
 async function handleAnalyze(req, env, ctx) {
@@ -64,7 +66,7 @@ async function handleAnalyze(req, env, ctx) {
   try { body = JSON.parse(raw); } catch { return json({ error: "bad_json" }, 400); }
   const n = normalise(body);
   if (!n) return json({ error: "bad_request", message: "Drop a pin on the map first." }, 400);
-  if (n === "outside") return json({ error: "outside", message: "FarmRead covers India only for now." }, 400);
+  if (n === "outside") return json({ error: "outside", message: "Sentinel-2 photographs land from 56°S to 84°N. Drop the pin inside that band." }, 400);
 
   const cache = caches.default;
   const key = await scanKey(n);
@@ -104,7 +106,7 @@ async function handleAnalyze(req, env, ctx) {
   const pass = new TransformStream({ transform(chunk, ctl) { chunks.push(chunk); ctl.enqueue(chunk); } });
   ctx.waitUntil(up.body.pipeTo(pass.writable).then(async () => {
     const text = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
-    if (text.includes('"t":"done"') && !text.includes('"t":"error"')) {
+    if (text.includes('"t":"done"') && !text.includes('"t":"error"') && !text.includes('"partial":true')) {
       await cache.put(key, new Response(text, {
         headers: { "content-type": "application/x-ndjson", "cache-control": `public, max-age=${SCAN_TTL}` },
       }));
